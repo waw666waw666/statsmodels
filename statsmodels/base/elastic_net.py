@@ -448,7 +448,11 @@ def fit_elasticnet(model, method="coord_descent", maxiter=100,
     # classes.
     p, q = model.df_model, model.df_resid
     model.df_model = len(ii)
-    model.df_resid = model.nobs - model.df_model
+    # Use the sum of the frequency weights for models that have one
+    # (GLM), as in the penalized objective above, so that the refit
+    # results have the same degrees of freedom as a fit on the data
+    # with each row repeated according to its frequency weight.
+    model.df_resid = _nobs(model) - model.df_model
 
     # Assuming a standard signature for creating results classes.
     refit = klass(model, params, cov, scale=scale)

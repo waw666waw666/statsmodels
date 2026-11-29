@@ -1062,6 +1062,36 @@ def test_pseudo_rsquared_freq_weights_vs_repeated(family, use_var_weights):
     assert_allclose(res1.pseudo_rsquared(kind="mcf"), 1 - res1.llf / res1.llnull)
 
 
+@pytest.mark.parametrize("method", ["elastic_net", "l1_slsqp"])
+def test_fit_regularized_refit_df_resid_freq_weights(method):
+    # The refit results of fit_regularized must use the sum of the
+    # freq_weights as the number of observations, as the penalized
+    # objective does, so that their degrees of freedom are the same as
+    # for the data with each observation repeated according to its
+    # frequency weight.  The refit used the number of rows instead.
+    rng = np.random.default_rng(1234)
+    nobs = 20
+    exog = add_constant(rng.standard_normal((nobs, 2)))
+    endog = 1.0 + exog @ np.array([0.0, 0.8, -0.4]) + rng.standard_normal(nobs)
+    fweights = rng.integers(1, 5, size=nobs).astype(np.intp)
+
+    res1 = GLM(
+        endog, exog, family=sm.families.Gaussian(), freq_weights=fweights
+    ).fit_regularized(method=method, alpha=0.05, refit=True)
+    res2 = GLM(
+        np.repeat(endog, fweights),
+        np.repeat(exog, fweights, axis=0),
+        family=sm.families.Gaussian(),
+    ).fit_regularized(method=method, alpha=0.05, refit=True)
+
+    assert_allclose(res1.params, res2.params, rtol=1e-6)
+    assert res1.df_resid == res2.df_resid
+    assert res1.df_model == res2.df_model
+    # info_criteria("bic") derives its nobs from df_model and df_resid
+    assert_allclose(res1.bic, res2.bic, rtol=1e-8)
+    assert_allclose(res1.bse, res2.bse, rtol=1e-6)
+
+
 def test_pseudo_rsquared_freq_weights_r():
     # Reference values from R 4.6.1:
     #   fit1 <- glm(y ~ x, family = poisson, weights = w)
